@@ -325,7 +325,15 @@ def _parse_openai_responses_request(
             h = short_hash(f"user:{txt}")
             message_signatures.append(h)
             segments.append(
-                ContextSegment("user", f"user[{idx}]", preview_text(txt), h, len(txt), estimate_tokens(txt, model) + 4, message_index=idx)
+                ContextSegment(
+                    "user",
+                    f"user[{idx}]",
+                    preview_text(txt),
+                    h,
+                    len(txt),
+                    estimate_tokens(txt, model) + 4,
+                    message_index=idx,
+                )
             )
             continue
 

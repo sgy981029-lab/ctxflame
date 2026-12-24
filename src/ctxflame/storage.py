@@ -716,7 +716,8 @@ class TraceStore:
             f"- **Session**: {s['title']}",
             f"- **Provider / Model**: `{s['provider']}` / `{s['model']}`",
             f"- **Turns**: {s['turn_count']}",
-            f"- **Total Tokens**: {s['total_input_tokens']:,} input ({s['cache_hit_pct']}% cached) + {s['total_output_tokens']:,} output{reasoning_note}",
+            f"- **Total Tokens**: {s['total_input_tokens']:,} input "
+            f"({s['cache_hit_pct']}% cached) + {s['total_output_tokens']:,} output{reasoning_note}",
             f"- **Estimated Cost**: `${s['total_cost_usd']:.5f}` (Cache saved `${s['cache_savings_usd']:.5f}`)",
             f"- **Alerts**: {s['alert_count']} ({s['critical_count']} critical)",
             "",

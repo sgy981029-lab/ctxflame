@@ -245,9 +245,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("--db", default=str(DEFAULT_DB_PATH))
 
     # export (standalone HTML / Markdown)
-    p_exp = sub.add_parser("export", help="Export a self-contained offline HTML interactive flamegraph (GitHub Pages ready)")
+    p_exp = sub.add_parser(
+        "export",
+        help="Export a self-contained offline HTML interactive flamegraph (GitHub Pages ready)",
+    )
     p_exp.add_argument("session_id", nargs="?", default=None, help="Session ID (defaults to latest)")
-    p_exp.add_argument("--all", action="store_true", help="Bundle all sessions into one interactive offline showcase HTML")
+    p_exp.add_argument(
+        "--all",
+        action="store_true",
+        help="Bundle all sessions into one interactive offline showcase HTML",
+    )
     p_exp.add_argument("--format", choices=["html", "markdown"], default="html")
     p_exp.add_argument("-o", "--output", default=None, help="Output file path")
     p_exp.add_argument("--db", default=str(DEFAULT_DB_PATH))

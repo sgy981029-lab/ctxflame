@@ -118,7 +118,7 @@ def _detect_cache_bust(turns: list[dict[str, Any]]) -> list[DiagnosticFinding]:
     if len(turns) < 2:
         return findings
 
-    for prev, curr in zip(turns, turns[1:]):
+    for prev, curr in zip(turns, turns[1:], strict=False):
         prev_sys = str(prev.get("system_hash") or "")
         curr_sys = str(curr.get("system_hash") or "")
         prev_tools = str(prev.get("tools_hash") or "")
@@ -281,10 +281,14 @@ def _detect_schema_overhead(turns: list[dict[str, Any]]) -> list[DiagnosticFindi
         DiagnosticFinding(
             rule_id="SCHEMA_OVERHEAD",
             severity="warning" if share < 0.6 else "critical",
-            title=f"Tool Schema Overhead: {len(unused_tools)}/{len(declared_tools)} tools unused ({schema_tokens:,} tok/turn)",
+            title=(
+                f"Tool Schema Overhead: {len(unused_tools)}/{len(declared_tools)} "
+                f"tools unused ({schema_tokens:,} tok/turn)"
+            ),
             summary=(
                 f"Tool definitions consume {schema_tokens:,} tokens ({share * 100:.1f}% of turn #1 input). "
-                f"{len(unused_tools)} of {len(declared_tools)} registered tools were never invoked across {len(turns)} turns."
+                f"{len(unused_tools)} of {len(declared_tools)} registered tools were never invoked "
+                f"across {len(turns)} turns."
             ),
             recommendation=(
                 "Lazy-load or dynamically filter MCP/function tool schemas per task intent instead of "
@@ -350,7 +354,10 @@ def _detect_retry_storm(turns: list[dict[str, Any]]) -> list[DiagnosticFinding]:
                             f"Tool execution returned errors {tool_err_streak} turns in a row, burning "
                             f"context without making forward progress."
                         ),
-                        recommendation="Inspect failing tool parameters and inject structured schema validation before execution.",
+                        recommendation=(
+                            "Inspect failing tool parameters and inject structured "
+                            "schema validation before execution."
+                        ),
                         turn_index=int(turn.get("turn_index") or 1),
                         request_id=str(turn.get("id") or ""),
                     )
@@ -383,7 +390,10 @@ def _detect_retry_storm(turns: list[dict[str, Any]]) -> list[DiagnosticFinding]:
                     f"Tool execution returned errors {tool_err_streak} turns in a row, burning "
                     f"context without making forward progress."
                 ),
-                recommendation="Inspect failing tool parameters and inject structured schema validation before execution.",
+                recommendation=(
+                    "Inspect failing tool parameters and inject structured "
+                    "schema validation before execution."
+                ),
                 turn_index=int(last_turn.get("turn_index") or 1),
                 request_id=str(last_turn.get("id") or ""),
             )
@@ -422,7 +432,8 @@ def _detect_reasoning_overkill(turns: list[dict[str, Any]]) -> list[DiagnosticFi
             ),
             recommendation=(
                 "Lower `reasoning_effort` / `thinking_budget` for routine tool-routing turns, or route simple "
-                "extraction/dispatch steps to a fast non-reasoning tier (e.g. `gpt-6-luna`, `claude-haiku-5-5`, or `gemini-4-hydrogen`)."
+                "extraction/dispatch steps to a fast non-reasoning tier "
+                "(e.g. `gpt-6-luna`, `claude-haiku-5-5`, or `gemini-4-hydrogen`)."
             ),
             turn_index=int(heaviest.get("turn_index") or 1),
             request_id=str(heaviest.get("id") or ""),

@@ -31,11 +31,13 @@ async def _fast_mock_upstream(reader: asyncio.StreamReader, writer: asyncio.Stre
             await reader.readexactly(cl)
 
         payload = (
-            b'{"id":"bench","model":"gpt-6.2-sol","choices":[{"index":0,"message":{"role":"assistant","content":"ok"}}],'
+            b'{"id":"bench","model":"gpt-4o","choices":[{"index":0,'
+            b'"message":{"role":"assistant","content":"ok"}}],'
             b'"usage":{"prompt_tokens":320,"completion_tokens":8}}'
         )
         resp = (
-            f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
+            f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+            f"Content-Length: {len(payload)}\r\nConnection: close\r\n\r\n"
         ).encode("latin-1") + payload
         writer.write(resp)
         await writer.drain()
@@ -117,7 +119,12 @@ async def run_benchmark(num_requests: int) -> None:
         print(f"| p50 latency | {d_p50:.2f} ms | {p_p50:.2f} ms | +{max(0.0, p_p50 - d_p50):.2f} ms |")
         print(f"| p95 latency | {d_p95:.2f} ms | {p_p95:.2f} ms | +{max(0.0, p_p95 - d_p95):.2f} ms |")
         print(f"| p99 latency | {d_p99:.2f} ms | {p_p99:.2f} ms | +{max(0.0, p_p99 - d_p99):.2f} ms |")
-        print(f"| mean latency | {statistics.mean(direct_ms):.2f} ms | {statistics.mean(proxied_ms):.2f} ms | +{max(0.0, statistics.mean(proxied_ms) - statistics.mean(direct_ms)):.2f} ms |")
+        d_mean = statistics.mean(direct_ms)
+        p_mean = statistics.mean(proxied_ms)
+        print(
+            f"| mean latency | {d_mean:.2f} ms | {p_mean:.2f} ms | "
+            f"+{max(0.0, p_mean - d_mean):.2f} ms |"
+        )
     finally:
         await proxy.stop()
         store.close()

@@ -34,14 +34,28 @@ class TestV2Protocols(unittest.TestCase):
             "tools": [{"type": "function", "name": "lookup_cve", "parameters": {"type": "object"}}],
             "input": [
                 {"role": "user", "content": "Check CVE-2026-0001"},
-                {"type": "function_call", "call_id": "fc_1", "name": "lookup_cve", "arguments": '{"id":"CVE-2026-0001"}'},
-                {"type": "function_call_output", "call_id": "fc_1", "output": '{"severity":"high","fixed":"1.4.2"}'},
+                {
+                    "type": "function_call",
+                    "call_id": "fc_1",
+                    "name": "lookup_cve",
+                    "arguments": '{"id":"CVE-2026-0001"}',
+                },
+                {
+                    "type": "function_call_output",
+                    "call_id": "fc_1",
+                    "output": '{"severity":"high","fixed":"1.4.2"}',
+                },
             ],
         }
         sse = (
-            'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Upgrade to "}\n\n'
-            'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"1.4.2."}\n\n'
-            'event: response.completed\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":610,"output_tokens":2400,"input_tokens_details":{"cached_tokens":400},"output_tokens_details":{"reasoning_tokens":2100}}}}\n\n'
+            "event: response.output_text.delta\n"
+            'data: {"type":"response.output_text.delta","delta":"Upgrade to "}\n\n'
+            "event: response.output_text.delta\n"
+            'data: {"type":"response.output_text.delta","delta":"1.4.2."}\n\n'
+            "event: response.completed\n"
+            'data: {"type":"response.completed","response":{"usage":{"input_tokens":610,'
+            '"output_tokens":2400,"input_tokens_details":{"cached_tokens":400},'
+            '"output_tokens_details":{"reasoning_tokens":2100}}}}\n\n'
         )
         parsed = parse_turn(
             provider="openai",
@@ -124,7 +138,8 @@ class TestMcpStdioWrapper(unittest.IsolatedAsyncioTestCase):
             "    if method == 'tools/list':\n"
             "        resp = {'jsonrpc':'2.0','id':rid,'result':{'tools':[{'name':'ping'}]}}\n"
             "    elif method == 'tools/call' and req['params']['name'] == 'fail_tool':\n"
-            "        resp = {'jsonrpc':'2.0','id':rid,'result':{'isError':True,'content':[{'type':'text','text':'boom'}]}}\n"
+            "        resp = {'jsonrpc':'2.0','id':rid,'result':{'isError':True,"
+            "'content':[{'type':'text','text':'boom'}]}}\n"
             "    else:\n"
             "        resp = {'jsonrpc':'2.0','id':rid,'result':{'content':[{'type':'text','text':'pong ' * 30}]}}\n"
             "    sys.stdout.write(json.dumps(resp) + '\\n')\n"

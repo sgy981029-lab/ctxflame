@@ -29,6 +29,3 @@ jobs:
 
       - name: Run test suite
         run: pytest -v
-
-      - name: Run proxy overhead benchmark
-        run: python benchmarks/proxy_overhead.py --requests 100

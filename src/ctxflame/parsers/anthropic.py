@@ -74,7 +74,8 @@ def _parse_anthropic_response(
                 idx = int(data.get("index", 0))
                 delta = data.get("delta") or {}
                 slot = blocks.setdefault(
-                    idx, {"type": "text", "id": f"toolu_{idx}", "name": "", "text": "", "thinking": "", "input_json": ""}
+                    idx,
+                    {"type": "text", "id": f"toolu_{idx}", "name": "", "text": "", "thinking": "", "input_json": ""},
                 )
                 dtype = delta.get("type", "")
                 if dtype == "text_delta":
@@ -90,7 +91,7 @@ def _parse_anthropic_response(
 
         tool_calls: list[ToolCallRecord] = []
         thinking_parts: list[str] = []
-        for idx, blk in sorted(blocks.items()):
+        for _, blk in sorted(blocks.items()):
             if blk["type"] == "tool_use":
                 args = blk["input_json"] or "{}"
                 tool_calls.append(

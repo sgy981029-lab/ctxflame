@@ -15,7 +15,6 @@ from ctxflame.models import TokenUsage
 from ctxflame.parsers import parse_turn
 from ctxflame.parsers.base import flatten_content
 from ctxflame.pricing import compute_cost_usd
-from ctxflame.tokenizer import estimate_tokens
 
 
 def _truncate_text(text: str, max_chars: int) -> str:

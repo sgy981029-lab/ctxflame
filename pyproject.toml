@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ctxflame"
-version = "0.2.0"
-description = "Zero-setup local LLM & Agent traffic inspector with cumulative context flamegraphs, anomaly diagnostics, and single-step replay."
+version = "0.1.0"
+description = "Zero-setup local LLM & Agent traffic inspector with cumulative context flamegraphs, MCP stdio tracing, and Replay Diff."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
 authors = [
-    { name = "ctxflame contributors" }
+    { name = "sgy981029-lab" }
 ]
 keywords = [
     "llm",
@@ -18,13 +18,14 @@ keywords = [
     "observability",
     "flamegraph",
     "proxy",
+    "mcp",
     "openai",
     "anthropic",
+    "gemini",
     "devtools",
-    "context-window",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Environment :: Web Environment",
     "Intended Audience :: Developers",
@@ -33,7 +34,6 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
     "Topic :: Software Development :: Debuggers",
     "Topic :: System :: Monitoring",
 ]
@@ -49,7 +49,6 @@ ctxflame = "ctxflame.cli:main"
 [project.urls]
 Homepage = "https://github.com/sgy981029-lab/ctxflame"
 Repository = "https://github.com/sgy981029-lab/ctxflame"
-"Live Demo" = "https://sgy981029-lab.github.io/ctxflame/"
 Issues = "https://github.com/sgy981029-lab/ctxflame/issues"
 
 [tool.setuptools.packages.find]
@@ -59,7 +58,7 @@ where = ["src"]
 ctxflame = ["ui/*.html"]
 
 [tool.ruff]
-line-length = 100
+line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]

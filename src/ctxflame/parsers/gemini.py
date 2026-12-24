@@ -142,7 +142,9 @@ def _parse_gemini_response(
         usage.output_tokens = estimate_tokens(blob, model)
         usage.is_estimated = True
 
-    raw_resp: dict[str, Any] | str = chunks[-1] if len(chunks) == 1 else response_bytes.decode("utf-8", errors="replace")[:4000]
+    raw_resp: dict[str, Any] | str = (
+        chunks[-1] if len(chunks) == 1 else response_bytes.decode("utf-8", errors="replace")[:4000]
+    )
     return assistant_text, tool_calls, usage, err_msg, raw_resp
 
 

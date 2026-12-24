@@ -66,7 +66,10 @@ async def _mock_upstream_handler(
             chunks = [
                 b'data: {"id":"cmpl_1","choices":[{"delta":{"content":"Hello "}}]}\n\n',
                 b'data: {"id":"cmpl_1","choices":[{"delta":{"content":"streaming!"}}]}\n\n',
-                b'data: {"id":"cmpl_1","choices":[],"usage":{"prompt_tokens":210,"completion_tokens":12,"prompt_tokens_details":{"cached_tokens":100}}}\n\n',
+                (
+                    b'data: {"id":"cmpl_1","choices":[],"usage":{"prompt_tokens":210,'
+                    b'"completion_tokens":12,"prompt_tokens_details":{"cached_tokens":100}}}\n\n'
+                ),
                 b"data: [DONE]\n\n",
             ]
             for ch in chunks:
@@ -97,7 +100,12 @@ async def _mock_upstream_handler(
         await writer.wait_closed()
 
 
-def _http_call(url: str, method: str = "GET", body: dict | None = None, headers: dict[str, str] | None = None) -> tuple[int, bytes]:
+def _http_call(
+    url: str,
+    method: str = "GET",
+    body: dict | None = None,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, bytes]:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     hdrs = {"Content-Type": "application/json"} if body is not None else {}
     if headers:
