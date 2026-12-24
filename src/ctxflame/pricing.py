@@ -1,4 +1,9 @@
-"""Model pricing catalog and USD cost estimation (per 1M tokens, 2026 lineup + legacy)."""
+"""Model pricing catalog and USD cost estimation (per 1M tokens).
+
+NOTE: Built-in rates below are best-effort reference estimates and may drift as
+providers change pricing or launch new snapshots. For exact billing alignment,
+set `CTXFLAME_PRICING_FILE=/path/to/prices.json` to override or add models.
+"""
 
 from __future__ import annotations
 
