@@ -29,6 +29,32 @@ In multi-turn agents, context cost grows quadratically: a single 10k-token tool 
 - **Single-step replay & diff**: Simulate truncating oversized tool results, pruning unused tool schemas, or switching models offline (no API key required) or live against your configured upstream, with unified diffs and projected session savings.
 - **CI budget gate (`ctxflame check`) & static HTML export (`ctxflame export`)**: Fail CI builds when traces exceed token/cost budgets or trigger critical diagnostics, or bundle captured traces into a standalone offline HTML file.
 
+## Real-World Case Study (`deepseek-chat`)
+
+Using [examples/real_agent_case_study.py](examples/real_agent_case_study.py), we ran a real multi-turn tool-use coding agent (`list_files`, `grep_repo`, `read_file`) against this repository through `ctxflame` on `deepseek-chat` (`https://api.deepseek.com`), both before and after fixing the issues flagged by `ctxflame`:
+
+- **Naive run** had 3 typical agent bugs: unpaginated `grep_repo` dumping full file contents, a per-turn UTC timestamp injected into the system prompt, and 7 unused tool schemas attached on every turn.
+- **After fixes** (bounding tool output to 1,400 chars, keeping the system prompt prefix byte-identical, and pruning unused tools):
+
+| Metric | Naive Agent | After `ctxflame` Fixes | Delta |
+|---|---:|---:|---:|
+| Turns | 3 | 5 | +2 |
+| Total Tokens | 29,612 | 11,714 | **-60.4%** |
+| Input Tokens | 29,174 | 10,899 | **-62.6%** |
+| Prompt Cache Hit | 0.0% | 69.3% (85% by Turn 5) | **+69.3%** |
+| Est. Cost (USD) | $0.00464 | $0.00101 | **-78.1%** |
+| Diagnostics Alerts | 5 (`CONTEXT_BLOAT` x2, `CACHE_BUST` x2, `SCHEMA_OVERHEAD`) | 0 | -5 |
+| `ctxflame check` Gate | FAIL | PASS | - |
+
+*Engineering note: running this real trace also exposed a false positive in our initial `TOOL_LOOP` heuristic — paginated `read_file` calls over distinct line ranges of the same file had >0.72 string similarity. We updated `_detect_tool_loops` to recognize distinct range/pagination parameters (`start`, `end`, `offset`, `cursor`, `page`) without suppressing real loops.*
+
+Reproduce with your own API key:
+
+```bash
+export OPENAI_API_KEY="sk-..."
+python examples/real_agent_case_study.py --upstream https://api.deepseek.com --model deepseek-chat
+```
+
 ## Architecture
 
 ```mermaid
