@@ -116,6 +116,34 @@ class TestAnalyzerAndDiagnostics(unittest.TestCase):
         finally:
             store.close()
 
+    def test_paginated_file_reads_do_not_false_positive_as_tool_loop(self) -> None:
+        """Consecutive read_file calls on distinct line ranges are valid pagination, not a loop."""
+        from ctxflame.analyzer.diagnostics import run_session_diagnostics
+
+        turns = [
+            {
+                "id": f"req_{i}",
+                "turn_index": i + 1,
+                "model": "deepseek-chat",
+                "input_tokens": 1000,
+                "output_tokens": 50,
+                "segments": [],
+                "tool_calls": [
+                    {
+                        "id": f"c_{i}",
+                        "name": "read_file",
+                        "arguments": json.dumps(
+                            {"path": "src/ctxflame/proxy.py", "start": i * 80 + 1, "end": (i + 1) * 80}
+                        ),
+                    }
+                ],
+            }
+            for i in range(4)
+        ]
+        findings = run_session_diagnostics(turns)
+        rules = {f.rule_id for f in findings}
+        self.assertNotIn("TOOL_LOOP", rules)
+
 
 if __name__ == "__main__":
     unittest.main()

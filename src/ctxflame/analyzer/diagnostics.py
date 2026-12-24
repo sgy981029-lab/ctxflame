@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from difflib import SequenceMatcher
 from typing import Any
 
@@ -174,6 +175,29 @@ def _detect_cache_bust(turns: list[dict[str, Any]]) -> list[DiagnosticFinding]:
     return findings
 
 
+_PAGINATION_KEYS = frozenset(
+    {"start", "end", "offset", "page", "cursor", "line", "start_line", "end_line"}
+)
+
+
+def _is_distinct_pagination_call(prev_args: str, curr_args: str) -> bool:
+    """Return True when two JSON tool calls only differ on distinct range/pagination keys."""
+    try:
+        a = json.loads(prev_args)
+        b = json.loads(curr_args)
+    except Exception:
+        return False
+    if not (isinstance(a, dict) and isinstance(b, dict)):
+        return False
+    if a == b:
+        return False
+    all_keys = set(a.keys()) | set(b.keys())
+    changed_keys = {k for k in all_keys if a.get(k) != b.get(k)}
+    if not changed_keys:
+        return False
+    return changed_keys.issubset(_PAGINATION_KEYS)
+
+
 def _detect_tool_loops(turns: list[dict[str, Any]]) -> list[DiagnosticFinding]:
     """Rule 3: TOOL_LOOP — detect repeated calls to the same tool with near-identical arguments."""
     findings: list[DiagnosticFinding] = []
@@ -234,7 +258,12 @@ def _detect_tool_loops(turns: list[dict[str, Any]]) -> list[DiagnosticFinding]:
 
     for item in call_sequence[1:]:
         prev = streak[-1]
-        if item["name"] == prev["name"] and _arg_similarity(item["arguments"], prev["arguments"]) >= 0.72:
+        is_pagination = _is_distinct_pagination_call(prev["arguments"], item["arguments"])
+        if (
+            item["name"] == prev["name"]
+            and not is_pagination
+            and _arg_similarity(item["arguments"], prev["arguments"]) >= 0.72
+        ):
             streak.append(item)
         else:
             _flush_streak(streak)
