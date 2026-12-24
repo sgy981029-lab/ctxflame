@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ctxflame — Agent Traffic Inspector & Context Flamegraph</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --surface: #121722;
+    --surface-2: #181f2e;
+    --surface-hover: #1f283b;
+    --border: #253047;
+    --text: #e6edf3;
+    --muted: #8b98b0;
+    --accent: #f97316;
+    --accent-soft: rgba(249, 115, 22, 0.14);
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --blue: #3b82f6;
+    --purple: #a855f7;
+    --teal: #14b8a6;
+    --indigo: #6366f1;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 18px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    gap: 12px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-logo {
+    width: 28px; height: 28px; border-radius: 7px;
+    background: linear-gradient(135deg, #f97316, #ef4444);
+    display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff;
+    box-shadow: 0 0 18px rgba(249, 115, 22, 0.35);
+  }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
+  .brand .tag {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    background: var(--surface-2); border: 1px solid var(--border);
+    padding: 2px 7px; border-radius: 999px;
+  }
+  .live-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 11px; color: #86efac;
+    background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.3);
+    padding: 3px 9px; border-radius: 999px;
+  }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+  .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .proxy-chip {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    background: var(--bg); border: 1px solid var(--border);
+    padding: 5px 10px; border-radius: 6px; cursor: pointer;
+  }
+  .proxy-chip:hover { border-color: var(--accent); color: var(--text); }
+
+  button {
+    font-family: var(--sans); font-size: 12px; font-weight: 500;
+    color: var(--text); background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 11px; cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { background: var(--surface-hover); border-color: #3a4a6b; }
+  button.primary {
+    background: linear-gradient(135deg, #f97316, #ea580c);
+    border-color: #fb923c; color: #fff; font-weight: 600;
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  button.danger { color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+  button.danger:hover { background: rgba(239, 68, 68, 0.15); }
+  button.small { padding: 4px 8px; font-size: 11px; }
+
+  .kpi-bar {
+    display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr));
+    gap: 10px; padding: 12px 18px;
+    border-bottom: 1px solid var(--border);
+    background: #0e131d;
+  }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px;
+  }
+  .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi-value { font-family: var(--mono); font-size: 18px; font-weight: 700; margin-top: 4px; }
+  .kpi-sub { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .kpi-value.warn { color: var(--amber); }
+  .kpi-value.crit { color: var(--red); }
+  .kpi-value.good { color: var(--green); }
+
+  .layout {
+    display: grid; grid-template-columns: 330px 1fr;
+    height: calc(100vh - 142px); min-height: 520px;
+  }
+
+  aside {
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .sidebar-head {
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    font-weight: 600; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .session-list { overflow-y: auto; flex: 1; padding: 8px; }
+  .session-card {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px; margin-bottom: 8px; cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  .session-card:hover { border-color: #3d4f73; background: #101520; }
+  .session-card.active { border-color: var(--accent); background: #141926; box-shadow: inset 3px 0 0 var(--accent); }
+  .sess-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .sess-title {
+    font-weight: 600; font-size: 12.5px; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 5px 0;
+  }
+  .sess-meta {
+    display: flex; justify-content: space-between; font-family: var(--mono);
+    font-size: 11px; color: var(--muted);
+  }
+  .badge {
+    display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+    font-family: var(--mono); font-size: 10px; font-weight: 600; text-transform: uppercase;
+  }
+  .badge-openai { background: rgba(20, 184, 166, 0.16); color: #5eead4; border: 1px solid rgba(20, 184, 166, 0.3); }
+  .badge-anthropic { background: rgba(249, 115, 22, 0.16); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.3); }
+  .badge-gemini { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
+  .badge-crit { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+  .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+  .badge-ok { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.3); }
+  .badge-think { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.35); }
+
+  .turn-tree {
+    margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .turn-node {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 8px; border-radius: 5px; font-family: var(--mono); font-size: 11px;
+    background: var(--surface); border: 1px solid transparent; cursor: pointer;
+  }
+  .turn-node:hover { background: var(--surface-hover); }
+  .turn-node.selected { border-color: var(--blue); background: rgba(59, 130, 246, 0.14); }
+  .turn-tools { color: var(--amber); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+
+  main { overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .tabs {
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border); padding-bottom: 8px; gap: 10px; flex-wrap: wrap;
+  }
+  .tab-group { display: flex; gap: 5px; flex-wrap: wrap; }
+  .tab-btn {
+    background: transparent; border: 1px solid transparent;
+    color: var(--muted); padding: 6px 11px; font-weight: 600;
+  }
+  .tab-btn.active {
+    color: var(--text); background: var(--surface-2);
+    border-color: var(--border); box-shadow: inset 0 -2px 0 var(--accent);
+  }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px; gap: 10px; flex-wrap: wrap;
+  }
+  .card-title { font-size: 14px; font-weight: 600; margin: 0; }
+  .card-sub { font-size: 12px; color: var(--muted); }
+
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .flame-wrap {
+    width: 100%; overflow-x: auto; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+  }
+  .flame-rect { cursor: pointer; transition: filter 0.1s ease; }
+  .flame-rect:hover { filter: brightness(1.22); }
+  .breadcrumbs {
+    display: flex; align-items: center; gap: 6px; font-family: var(--mono);
+    font-size: 11px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .crumb { cursor: pointer; color: #93c5fd; }
+  .crumb:hover { text-decoration: underline; }
+
+  #tooltip {
+    position: fixed; pointer-events: none; z-index: 9999; display: none;
+    max-width: 390px; background: rgba(11, 14, 20, 0.96);
+    border: 1px solid #3c4d6e; border-radius: 8px; padding: 10px 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65); font-size: 12px;
+  }
+  #tooltip .tt-name { font-family: var(--mono); font-weight: 700; color: #fff; margin-bottom: 4px; word-break: break-all; }
+  #tooltip .tt-stats { font-family: var(--mono); font-size: 11px; color: #fdba74; margin-bottom: 6px; }
+  #tooltip .tt-prev {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    background: #141a26; padding: 6px; border-radius: 4px;
+    max-height: 110px; overflow: hidden; word-break: break-word;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; font-weight: 600; }
+  td.num, th.num { text-align: right; font-family: var(--mono); }
+  tr:hover td { background: rgba(255, 255, 255, 0.02); }
+  .bar-track { width: 90px; height: 7px; background: #1e2636; border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, #f97316, #ef4444); }
+
+  .diag-card {
+    background: var(--bg); border: 1px solid var(--border);
+    border-left: 4px solid var(--amber); border-radius: 8px;
+    padding: 12px 14px; margin-bottom: 10px;
+  }
+  .diag-card.critical { border-left-color: var(--red); }
+  .diag-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .diag-title { font-weight: 700; font-size: 13.5px; }
+  .diag-body { color: #cbd5e1; margin: 6px 0; line-height: 1.5; }
+  .diag-rec {
+    background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.22);
+    border-radius: 6px; padding: 8px 10px; color: #bfdbfe; font-size: 12px; margin-top: 8px;
+  }
+
+  .replay-grid { display: grid; grid-template-columns: 360px 1fr; gap: 14px; }
+  .field { margin-bottom: 11px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 600; text-transform: uppercase; }
+  input[type="text"], input[type="number"], input[type="password"], select, textarea {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px;
+    font-family: var(--mono); font-size: 12px;
+  }
+  textarea { min-height: 82px; resize: vertical; }
+  .check-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12.5px; cursor: pointer; }
+  .delta-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .delta-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+  }
+  .diff-pre {
+    background: #080b10; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; font-family: var(--mono); font-size: 11.5px;
+    overflow-x: auto; max-height: 360px; line-height: 1.5; white-space: pre;
+  }
+  .diff-add { color: #86efac; background: rgba(34, 197, 94, 0.12); display: block; }
+  .diff-del { color: #fca5a5; background: rgba(239, 68, 68, 0.14); display: block; }
+  .diff-hdr { color: #93c5fd; display: block; }
+
+  .empty-state {
+    display: grid; place-items: center; text-align: center; padding: 54px 20px;
+    color: var(--muted);
+  }
+  .empty-state h2 { color: var(--text); margin: 8px 0; }
+  .code-box {
+    background: #080b10; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 16px; font-family: var(--mono); font-size: 12px; color: #fdba74;
+    text-align: left; margin: 14px auto; max-width: 600px; line-height: 1.6;
+  }
+  .hidden { display: none !important; }
+
+  @media (max-width: 1080px) {
+    .kpi-bar { grid-template-columns: repeat(3, 1fr); }
+    .layout { grid-template-columns: 1fr; height: auto; }
+    .replay-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-logo">🔥</div>
+    <div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <h1>ctxflame</h1>
+        <span class="tag">v0.2 · Agent Context Flamegraph</span>
+        <span class="live-pill" id="sseStatus"><span class="live-dot"></span>Live Proxy</span>
+      </div>
+    </div>
+  </div>
+  <div class="header-actions" id="headerActions">
+    <span class="proxy-chip" id="proxyChip" title="Click to copy env vars">OPENAI_BASE_URL=http://127.0.0.1:8787/v1</span>
+    <button class="primary live-only" id="btnLoadDemo">Load Demo Traces</button>
+    <button class="live-only" id="btnExportHtml" title="Download standalone interactive HTML (GitHub Pages ready)">Export HTML</button>
+    <button class="live-only" id="btnExportMd">Export Markdown</button>
+    <button class="danger live-only" id="btnClear">Clear All</button>
+  </div>
+</header>
+
+<section class="kpi-bar" id="kpiBar">
+  <div class="kpi"><div class="kpi-label">Sessions / Turns</div><div class="kpi-value" id="kpiSessions">0 / 0</div><div class="kpi-sub" id="kpiMcpSub">0 MCP calls wrapped</div></div>
+  <div class="kpi"><div class="kpi-label">Total Tokens</div><div class="kpi-value" id="kpiTokens">0</div><div class="kpi-sub" id="kpiTokSplit">0 in · 0 out</div></div>
+  <div class="kpi"><div class="kpi-label">Estimated Cost</div><div class="kpi-value" id="kpiCost">$0.0000</div><div class="kpi-sub" id="kpiWaste">Est. waste: $0.0000</div></div>
+  <div class="kpi"><div class="kpi-label">Prompt Cache Hit</div><div class="kpi-value good" id="kpiCache">0%</div><div class="kpi-sub" id="kpiCacheSave">Saved $0.0000</div></div>
+  <div class="kpi"><div class="kpi-label">Anomaly Alerts</div><div class="kpi-value" id="kpiAlerts">0</div><div class="kpi-sub" id="kpiCrit">0 critical</div></div>
+  <div class="kpi"><div class="kpi-label">Thinking / TTFT</div><div class="kpi-value" id="kpiTtft">0 ms</div><div class="kpi-sub" id="kpiThinkSub">0 reasoning tokens</div></div>
+</section>
+
+<div class="layout">
+  <aside>
+    <div class="sidebar-head">
+      <span>Captured Agent Sessions</span>
+      <span id="sessCountBadge" style="font-family:var(--mono);">0</span>
+    </div>
+    <div class="session-list" id="sessionList"></div>
+  </aside>
+
+  <main id="mainPanel">
+    <div class="empty-state" id="emptyState">
+      <div>
+        <div style="font-size:38px;">🔥</div>
+        <h2>Waiting for Agent Traffic</h2>
+        <p>Point OpenAI, Anthropic, or Gemini SDKs to ctxflame — or wrap any stdio MCP server.</p>
+        <div class="code-box" id="emptyEnvBox">export OPENAI_BASE_URL="http://127.0.0.1:8787/v1"
+export ANTHROPIC_BASE_URL="http://127.0.0.1:8787"
+export GEMINI_API_BASE_URL="http://127.0.0.1:8787"
+ctxflame wrap --name my-mcp -- python my_mcp_server.py</div>
+        <button class="primary live-only" onclick="loadDemoTraces()">⚡ Load 4 Realistic Demo Sessions + MCP Calls</button>
+      </div>
+    </div>
+
+    <div id="workspace" class="hidden">
+      <div class="tabs">
+        <div class="tab-group">
+          <button class="tab-btn active" data-tab="flame">🔥 Flamegraph</button>
+          <button class="tab-btn" data-tab="diag">🚨 Diagnostics <span id="tabDiagCount" class="badge badge-warn" style="margin-left:4px;">0</span></button>
+          <button class="tab-btn" data-tab="replay">🧪 Replay &amp; Diff</button>
+          <button class="tab-btn" data-tab="mcp">🔌 MCP Calls <span id="tabMcpCount" class="badge badge-ok" style="margin-left:4px;">0</span></button>
+          <button class="tab-btn" data-tab="compare">⚖️ Compare A/B</button>
+          <button class="tab-btn" data-tab="raw">🔍 Raw</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="activeSessionMeta" style="font-family:var(--mono);font-size:11px;color:var(--muted);"></span>
+        </div>
+      </div>
+
+      <!-- TAB 1: FLAMEGRAPH -->
+      <div id="tab-flame">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title" id="flameTitle">Session Cumulative Context Tax Flamegraph</h3>
+              <div class="card-sub" id="flameSub">Click any frame to zoom in · Width = billed input tokens (size × retransmits across turns)</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="small primary" id="modeCumulative">Session Cumulative Tax</button>
+              <button class="small" id="modeTurn">Selected Turn Breakdown</button>
+              <button class="small" id="btnResetZoom">Reset Zoom</button>
+            </div>
+          </div>
+
+          <div class="legend">
+            <span class="legend-item"><span class="swatch" style="background:#6366f1"></span>System Prompt</span>
+            <span class="legend-item"><span class="swatch" style="background:#a855f7"></span>Tool Schemas</span>
+            <span class="legend-item"><span class="swatch" style="background:#f97316"></span>Tool Results</span>
+            <span class="legend-item"><span class="swatch" style="background:#ef4444"></span>Tool Error / Bloat</span>
+            <span class="legend-item"><span class="swatch" style="background:#14b8a6"></span>Assistant Turns</span>
+            <span class="legend-item"><span class="swatch" style="background:#3b82f6"></span>User Messages</span>
+          </div>
+
+          <div class="breadcrumbs" id="flameCrumbs"></div>
+          <div class="flame-wrap">
+            <svg id="flameSvg" width="100%" height="180"></svg>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1.25fr;gap:14px;margin-top:14px;">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Per-Turn Context Growth Timeline</h3>
+                <div class="card-sub">Stacked input tokens per turn (click bar to inspect turn)</div>
+              </div>
+            </div>
+            <svg id="timelineSvg" width="100%" height="210"></svg>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Top Cumulative Context Culprits</h3>
+                <div class="card-sub">Ranked by total billed tokens across the entire session</div>
+              </div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Segment</th>
+                    <th class="num">Self</th>
+                    <th class="num">Sent</th>
+                    <th class="num">Cumulative</th>
+                    <th class="num">Share</th>
+                    <th class="num">Est. Cost</th>
+                  </tr>
+                </thead>
+                <tbody id="culpritsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: DIAGNOSTICS -->
+      <div id="tab-diag" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Automated Agent Linter &amp; Anomaly Diagnostics (6 Rules)</h3>
+              <div class="card-sub">Detects CONTEXT_BLOAT, CACHE_BUST, TOOL_LOOP, SCHEMA_OVERHEAD, RETRY_STORM, and REASONING_OVERKILL</div>
+            </div>
+          </div>
+          <div id="diagContainer"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: REPLAY & DIFF -->
+      <div id="tab-replay" class="hidden">
+        <div class="replay-grid">
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:10px;">Single-Step Replay Controls</h3>
+            <div class="field">
+              <label>Target Turn</label>
+              <select id="replayTurnSelect"></select>
+            </div>
+            <div class="field">
+              <label>Model Override (Optional)</label>
+              <input type="text" id="replayModel" list="modelSuggestions" placeholder="Keep original or e.g. gpt-6-luna" />
+              <datalist id="modelSuggestions">
+                <option value="gpt-6.3-astra"></option>
+                <option value="gpt-6.2-sol"></option>
+                <option value="gpt-6.1-terra"></option>
+                <option value="gpt-6-luna"></option>
+                <option value="claude-opus-5-6"></option>
+                <option value="claude-sonnet-5-6"></option>
+                <option value="claude-haiku-5-5"></option>
+                <option value="claude-fable-5-2"></option>
+                <option value="gemini-4-carbon"></option>
+                <option value="gemini-4-neon"></option>
+                <option value="gemini-4-hydrogen"></option>
+                <option value="deepseek-v4-pro"></option>
+                <option value="deepseek-flash"></option>
+              </datalist>
+            </div>
+            <label class="check-row">
+              <input type="checkbox" id="replayTruncCheck" checked />
+              <span>Auto-truncate oversized tool results</span>
+            </label>
+            <div class="field">
+              <label>Max Tool Result Chars</label>
+              <input type="number" id="replayTruncChars" value="1200" min="100" step="100" />
+            </div>
+            <label class="check-row">
+              <input type="checkbox" id="replayPruneTools" />
+              <span>Prune unused tool schemas from session</span>
+            </label>
+            <div class="field">
+              <label>System Prompt Override (Optional)</label>
+              <textarea id="replaySystem" placeholder="Leave blank to keep original system prompt..."></textarea>
+            </div>
+            <div class="field">
+              <label>Execution Mode</label>
+              <select id="replayMode">
+                <option value="simulate">Offline Simulate (Zero API Key · Instant Cost &amp; Diff)</option>
+                <option value="live">Live Upstream Replay (Calls Upstream LLM API)</option>
+              </select>
+            </div>
+            <div class="field hidden" id="liveKeyField">
+              <label>Upstream API Key (never stored)</label>
+              <input type="password" id="replayApiKey" placeholder="sk-... or sk-ant-..." />
+            </div>
+            <button class="primary" style="width:100%;" id="btnRunReplay">▶ Run Replay &amp; Compute Diff</button>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title" style="margin-bottom:10px;">Replay Impact &amp; Unified Diff</h3>
+            <div id="replayResultArea">
+              <div class="empty-state" style="padding:36px 10px;">
+                <p>Configure optimizations on the left (e.g. truncate bloated tool output or prune unused schemas) and click <strong>Run Replay</strong> to measure exact token &amp; cost savings.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: MCP CALLS -->
+      <div id="tab-mcp" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">MCP Server Execution Telemetry (`ctxflame wrap`)</h3>
+              <div class="card-sub">End-to-end latency, error rate, and token payload footprint intercepted over stdio JSON-RPC 2.0</div>
+            </div>
+          </div>
+          <div id="mcpSummaryArea"></div>
+        </div>
+        <div class="card" style="margin-top:14px;">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Recent Intercepted MCP JSON-RPC Calls</h3>
+              <div class="card-sub">Wrap any MCP server with: <code>ctxflame wrap --name my-mcp -- python server.py</code></div>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Server</th>
+                  <th>Method / Tool</th>
+                  <th>Arguments</th>
+                  <th class="num">Duration</th>
+                  <th class="num">Result Tokens</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="mcpCallsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: SESSION COMPARE A/B -->
+      <div id="tab-compare" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Session A vs Session B Side-by-Side Comparison</h3>
+              <div class="card-sub">Benchmark "Before Optimization" vs "After Optimization" across tokens, cost, cache hit, and alerts</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <select id="cmpSelectA" style="width:240px;"></select>
+              <span style="color:var(--muted);font-weight:700;">vs</span>
+              <select id="cmpSelectB" style="width:240px;"></select>
+              <button class="primary small" id="btnRunCompare">Compare</button>
+            </div>
+          </div>
+          <div id="compareBody"></div>
+        </div>
+      </div>
+
+      <!-- TAB 6: RAW INSPECTOR -->
+      <div id="tab-raw" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title" id="rawTitle">Turn Payload Inspector</h3>
+              <div class="card-sub" id="rawSub">Select a turn in the sidebar to inspect its segments, tool calls, and raw JSON</div>
+            </div>
+          </div>
+          <div id="rawBody"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="tooltip">
+  <div class="tt-name" id="ttName"></div>
+  <div class="tt-stats" id="ttStats"></div>
+  <div class="tt-prev" id="ttPrev"></div>
+</div>
+
+<script>
+const STATIC_BUNDLE = window.__CTXFLAME_STATIC_BUNDLE__ || null;
+
+const CAT_COLORS = {
+  root: '#243047',
+  system: '#6366f1',
+  tool_schema: '#a855f7',
+  tool_result: '#f97316',
+  assistant: '#14b8a6',
+  user: '#3b82f6',
+  other: '#64748b',
+};
+
+const state = {
+  sessions: [],
+  activeSessionId: null,
+  sessionDetail: null,
+  selectedRequestId: null,
+  requestDetail: null,
+  mcpSummary: null,
+  flameMode: 'cumulative',
+  zoomStack: [],
+  activeTab: 'flame',
+  proxyPort: window.location.port || 8787,
+};
+
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function fmtNum(n) { return Number(n || 0).toLocaleString(); }
+function fmtUsd(n) {
+  const v = Number(n || 0);
+  if (v === 0) return '$0.0000';
+  return Math.abs(v) < 0.01 ? (v < 0 ? '-$' : '$') + Math.abs(v).toFixed(5) : (v < 0 ? '-$' : '$') + Math.abs(v).toFixed(4);
+}
+
+function computeStaticCompare(sidA, sidB) {
+  const a = STATIC_BUNDLE.session_details[sidA];
+  const b = STATIC_BUNDLE.session_details[sidB];
+  if (!a || !b) return null;
+  const sa = a.session, sb = b.session;
+  const aTot = sa.total_input_tokens + sa.total_output_tokens;
+  const bTot = sb.total_input_tokens + sb.total_output_tokens;
+  const pct = (o, n) => o > 0 ? Number((((n - o) / o) * 100).toFixed(1)) : 0;
+  const catMap = d => {
+    const m = {};
+    (d.cumulative_flamegraph.children || []).forEach(c => { m[c.category] = (m[c.category] || 0) + (c.value || 0); });
+    return m;
+  };
+  const ca = catMap(a), cb = catMap(b);
+  const category_diff = ['system','tool_schema','tool_result','assistant','user','other']
+    .filter(c => (ca[c] || 0) > 0 || (cb[c] || 0) > 0)
+    .map(c => ({ category: c, a_tokens: ca[c]||0, b_tokens: cb[c]||0, delta_tokens: (cb[c]||0)-(ca[c]||0), delta_pct: pct(ca[c]||0, cb[c]||0) }));
+  return {
+    session_a: sa, session_b: sb,
+    delta: {
+      total_tokens: bTot - aTot, total_tokens_pct: pct(aTot, bTot),
+      input_tokens: sb.total_input_tokens - sa.total_input_tokens, input_tokens_pct: pct(sa.total_input_tokens, sb.total_input_tokens),
+      reasoning_tokens: (sb.total_reasoning_tokens||0) - (sa.total_reasoning_tokens||0),
+      cost_usd: Number((sb.total_cost_usd - sa.total_cost_usd).toFixed(6)), cost_pct: pct(sa.total_cost_usd, sb.total_cost_usd),
+      cache_hit_pct_delta: Number((sb.cache_hit_pct - sa.cache_hit_pct).toFixed(1)),
+      alerts_delta: sb.alert_count - sa.alert_count, turns_delta: sb.turn_count - sa.turn_count,
+    },
+    category_diff,
+    a_alerts: (a.diagnostics || []).map(x => x.rule_id),
+    b_alerts: (b.diagnostics || []).map(x => x.rule_id),
+  };
+}
+
+async function api(path, opts = {}) {
+  if (STATIC_BUNDLE) {
+    if (path === '/api/overview') return STATIC_BUNDLE.overview;
+    if (path === '/api/sessions') return { sessions: STATIC_BUNDLE.sessions };
+    if (path === '/api/mcp') return STATIC_BUNDLE.mcp_summary;
+    if (path.startsWith('/api/sessions/')) {
+      const sid = decodeURIComponent(path.slice('/api/sessions/'.length));
+      return STATIC_BUNDLE.session_details[sid];
+    }
+    if (path.startsWith('/api/requests/')) {
+      const rid = decodeURIComponent(path.slice('/api/requests/'.length));
+      return STATIC_BUNDLE.request_details[rid];
+    }
+    if (path.startsWith('/api/compare')) {
+      const u = new URL(path, 'http://local');
+      return computeStaticCompare(u.searchParams.get('a'), u.searchParams.get('b'));
+    }
+    throw new Error('Action unavailable in offline HTML snapshot.');
+  }
+  const res = await fetch(path, opts);
+  if (!res.ok) throw new Error(await res.text());
+  const ct = res.headers.get('content-type') || '';
+  return ct.includes('application/json') ? res.json() : res.text();
+}
+
+async function refreshAll(preferredSessionId = null) {
+  const [ov, sessResp, mcpResp] = await Promise.all([api('/api/overview'), api('/api/sessions'), api('/api/mcp')]);
+  const s = ov.stats;
+  state.mcpSummary = mcpResp;
+  state.proxyPort = ov.config.port;
+
+  if (STATIC_BUNDLE) {
+    document.getElementById('sseStatus').innerHTML = '<span class="live-dot" style="background:#3b82f6;box-shadow:none;"></span>Offline Snapshot';
+    document.getElementById('proxyChip').textContent = 'Static Interactive Export · GitHub Pages Ready';
+    document.querySelectorAll('.live-only').forEach(el => el.classList.add('hidden'));
+  } else {
+    const baseUrl = `http://${ov.config.host}:${ov.config.port}`;
+    document.getElementById('proxyChip').textContent = `OPENAI_BASE_URL=${baseUrl}/v1`;
+    document.getElementById('emptyEnvBox').textContent =
+      `export OPENAI_BASE_URL="${baseUrl}/v1"\nexport ANTHROPIC_BASE_URL="${baseUrl}"\nexport GEMINI_API_BASE_URL="${baseUrl}"\nctxflame wrap --name my-mcp -- python my_mcp_server.py`;
+  }
+
+  document.getElementById('kpiSessions').textContent = `${s.session_count} / ${s.total_requests}`;
+  document.getElementById('kpiMcpSub').textContent = `${s.mcp_call_count || 0} MCP calls wrapped`;
+  document.getElementById('kpiTokens').textContent = fmtNum(s.total_tokens);
+  document.getElementById('kpiTokSplit').textContent = `${fmtNum(s.total_input_tokens)} in · ${fmtNum(s.total_output_tokens)} out`;
+  document.getElementById('kpiCost').textContent = fmtUsd(s.total_cost_usd);
+  document.getElementById('kpiWaste').textContent = `Est. waste: ${fmtUsd(s.potential_savings_usd)} (${fmtNum(s.wasted_tokens)} tok)`;
+  document.getElementById('kpiCache').textContent = `${s.cache_hit_pct}%`;
+  document.getElementById('kpiCacheSave').textContent = `Saved ${fmtUsd(s.cache_savings_usd)}`;
+  const alertsEl = document.getElementById('kpiAlerts');
+  alertsEl.textContent = fmtNum(s.total_alerts);
+  alertsEl.className = 'kpi-value ' + (s.critical_alerts > 0 ? 'crit' : s.total_alerts > 0 ? 'warn' : 'good');
+  document.getElementById('kpiCrit').textContent = `${s.critical_alerts} critical`;
+  document.getElementById('kpiTtft').textContent = `${s.avg_ttft_ms} ms`;
+  document.getElementById('kpiThinkSub').textContent = `${fmtNum(s.total_reasoning_tokens || 0)} thinking tokens`;
+
+  document.getElementById('tabMcpCount').textContent = (mcpResp && mcpResp.total_calls) || 0;
+
+  state.sessions = sessResp.sessions || [];
+  document.getElementById('sessCountBadge').textContent = state.sessions.length;
+
+  if (state.sessions.length === 0) {
+    state.activeSessionId = null;
+    state.sessionDetail = null;
+    document.getElementById('emptyState').classList.remove('hidden');
+    document.getElementById('workspace').classList.add('hidden');
+    renderSessionList();
+    return;
+  }
+
+  document.getElementById('emptyState').classList.add('hidden');
+  document.getElementById('workspace').classList.remove('hidden');
+
+  populateCompareSelects();
+  const targetSid = preferredSessionId || (state.sessions.some(x => x.id === state.activeSessionId) ? state.activeSessionId : state.sessions[0].id);
+  await selectSession(targetSid);
+}
+
+async function selectSession(sid) {
+  state.activeSessionId = sid;
+  state.zoomStack = [];
+  state.sessionDetail = await api(`/api/sessions/${encodeURIComponent(sid)}`);
+  const turns = state.sessionDetail.turns || [];
+  if (turns.length > 0) {
+    if (!turns.some(t => t.id === state.selectedRequestId)) {
+      state.selectedRequestId = turns[turns.length - 1].id;
+    }
+    state.requestDetail = await api(`/api/requests/${encodeURIComponent(state.selectedRequestId)}`);
+  } else {
+    state.selectedRequestId = null;
+    state.requestDetail = null;
+  }
+  renderSessionList();
+  renderWorkspace();
+}
+
+async function selectTurn(reqId, switchToTurnFlame = false) {
+  state.selectedRequestId = reqId;
+  state.requestDetail = await api(`/api/requests/${encodeURIComponent(reqId)}`);
+  if (switchToTurnFlame) {
+    state.flameMode = 'turn';
+    state.zoomStack = [];
+  }
+  renderSessionList();
+  renderWorkspace();
+}
+
+function renderSessionList() {
+  const el = document.getElementById('sessionList');
+  if (!state.sessions.length) {
+    el.innerHTML = '<div style="padding:18px;color:var(--muted);text-align:center;">No sessions captured yet.</div>';
+    return;
+  }
+  el.innerHTML = state.sessions.map(s => {
+    const isActive = s.id === state.activeSessionId;
+    const provClass = s.provider === 'anthropic' ? 'badge-anthropic' : (s.provider === 'gemini' ? 'badge-gemini' : 'badge-openai');
+    const alertBadge = s.critical_count > 0
+      ? `<span class="badge badge-crit">${s.alert_count} alert${s.alert_count>1?'s':''}</span>`
+      : s.alert_count > 0
+        ? `<span class="badge badge-warn">${s.alert_count} warn</span>`
+        : `<span class="badge badge-ok">healthy</span>`;
+    let turnHtml = '';
+    if (isActive && state.sessionDetail && state.sessionDetail.turns) {
+      turnHtml = '<div class="turn-tree">' + state.sessionDetail.turns.map(t => {
+        const sel = t.id === state.selectedRequestId ? 'selected' : '';
+        const tools = (t.tool_calls || []).map(c => c.name).join(', ');
+        const thinkTag = t.reasoning_tokens > 0 ? ` 🧠${fmtNum(t.reasoning_tokens)}` : '';
+        return `<div class="turn-node ${sel}" onclick="event.stopPropagation(); selectTurn('${esc(t.id)}', true)">
+          <span>#${t.turn_index} · ${fmtNum(t.input_tokens)}→${fmtNum(t.output_tokens)}${thinkTag}</span>
+          <span class="turn-tools">${tools ? '⚙ ' + esc(tools) : '✓ text'}</span>
+        </div>`;
+      }).join('') + '</div>';
+    }
+    return `<div class="session-card ${isActive ? 'active' : ''}" onclick="selectSession('${esc(s.id)}')">
+      <div class="sess-top">
+        <span class="badge ${provClass}">${esc(s.provider)}</span>
+        <span style="font-family:var(--mono);font-size:10.5px;color:var(--muted);">${esc(s.model)}</span>
+        ${alertBadge}
+      </div>
+      <div class="sess-title" title="${esc(s.title)}">${esc(s.title)}</div>
+      <div class="sess-meta">
+        <span>${s.turn_count} turns · ${fmtNum(s.total_input_tokens)} in</span>
+        <span>${fmtUsd(s.total_cost_usd)} · ${s.cache_hit_pct}% cache</span>
+      </div>
+      ${turnHtml}
+    </div>`;
+  }).join('');
+}
+
+function renderWorkspace() {
+  const d = state.sessionDetail;
+  if (!d) return;
+  const s = d.session;
+  document.getElementById('activeSessionMeta').textContent =
+    `${s.id} · ${s.model} · ${s.turn_count} turns · ${fmtUsd(s.total_cost_usd)}`;
+
+  const diagCount = (d.diagnostics || []).length;
+  const tabBadge = document.getElementById('tabDiagCount');
+  tabBadge.textContent = diagCount;
+  tabBadge.className = 'badge ' + (s.critical_count > 0 ? 'badge-crit' : diagCount > 0 ? 'badge-warn' : 'badge-ok');
+
+  document.getElementById('modeCumulative').className = 'small' + (state.flameMode === 'cumulative' ? ' primary' : '');
+  document.getElementById('modeTurn').className = 'small' + (state.flameMode === 'turn' ? ' primary' : '');
+
+  renderFlamegraph();
+  renderTimeline();
+  renderCulprits();
+  renderDiagnostics();
+  renderReplayOptions();
+  renderMcpTab();
+  renderRawInspector();
+}
+
+function getCurrentFlameRoot() {
+  const base = state.flameMode === 'turn' && state.requestDetail
+    ? state.requestDetail.turn_flamegraph
+    : state.sessionDetail.cumulative_flamegraph;
+  if (!state.zoomStack.length) return base;
+  return state.zoomStack[state.zoomStack.length - 1];
+}
+
+function renderFlamegraph() {
+  const root = getCurrentFlameRoot();
+  if (!root) return;
+
+  document.getElementById('flameTitle').textContent = state.flameMode === 'turn'
+    ? `Turn #${state.requestDetail?.turn_index || 1} Context Breakdown Flamegraph`
+    : 'Session Cumulative Context Tax Flamegraph';
+
+  const baseRoot = state.flameMode === 'turn' && state.requestDetail
+    ? state.requestDetail.turn_flamegraph
+    : state.sessionDetail.cumulative_flamegraph;
+  const crumbs = [baseRoot, ...state.zoomStack];
+  document.getElementById('flameCrumbs').innerHTML = crumbs.map((node, i) => {
+    const sep = i > 0 ? ' <span>›</span> ' : '';
+    return `${sep}<span class="crumb" onclick="zoomToDepth(${i})">${esc(node.name)} (${fmtNum(node.value)} tok)</span>`;
+  }).join('');
+
+  const svg = document.getElementById('flameSvg');
+  const width = Math.max(760, svg.parentElement.clientWidth - 24);
+  const rowH = 34;
+  const pad = 3;
+
+  const rects = [];
+  let maxDepth = 0;
+
+  function layout(node, depth, x, w) {
+    maxDepth = Math.max(maxDepth, depth);
+    rects.push({ node, depth, x, w });
+    const kids = node.children || [];
+    if (!kids.length || w < 2) return;
+    const totalKids = kids.reduce((acc, k) => acc + Math.max(1, k.value || 0), 0);
+    let cursor = x;
+    for (const k of kids) {
+      const kw = (Math.max(1, k.value || 0) / totalKids) * w;
+      layout(k, depth + 1, cursor, kw);
+      cursor += kw;
+    }
+  }
+  layout(root, 0, 0, width);
+
+  const totalH = (maxDepth + 1) * (rowH + pad) + 8;
+  svg.setAttribute('viewBox', `0 0 ${width} ${totalH}`);
+  svg.setAttribute('height', totalH);
+
+  const rootTotal = Math.max(1, root.value || 1);
+  svg.innerHTML = rects.map((r, idx) => {
+    const n = r.node;
+    let fill = CAT_COLORS[n.category] || '#475569';
+    if (n.is_error || (n.category === 'tool_result' && (n.value / rootTotal) > 0.35)) {
+      fill = '#dc2626';
+    }
+    const y = r.depth * (rowH + pad) + 4;
+    const rw = Math.max(1.5, r.w - 2);
+    const pct = ((n.value / rootTotal) * 100).toFixed(1);
+    const label = rw > 85 ? `${n.name} · ${fmtNum(n.value)} (${pct}%)` : (rw > 38 ? n.name : '');
+    const clipped = label.length > Math.floor(rw / 6.8) ? label.slice(0, Math.max(3, Math.floor(rw / 6.8) - 1)) + '…' : label;
+    return `<g class="flame-rect" data-idx="${idx}" onclick="zoomIntoNode(${idx})">
+      <rect x="${r.x.toFixed(1)}" y="${y}" width="${rw.toFixed(1)}" height="${rowH}" rx="4" fill="${fill}" fill-opacity="0.88" stroke="#0b0e14" stroke-width="1"/>
+      ${clipped ? `<text x="${(r.x + 7).toFixed(1)}" y="${y + 21}" fill="#ffffff" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600">${esc(clipped)}</text>` : ''}
+    </g>`;
+  }).join('');
+
+  window.__flameNodes = rects.map(r => ({ node: r.node, rootTotal }));
+  svg.querySelectorAll('.flame-rect').forEach(g => {
+    g.addEventListener('mousemove', e => showTooltip(e, Number(g.dataset.idx)));
+    g.addEventListener('mouseleave', hideTooltip);
+  });
+}
+
+function zoomIntoNode(idx) {
+  const item = window.__flameNodes && window.__flameNodes[idx];
+  if (!item) return;
+  const node = item.node;
+  const current = getCurrentFlameRoot();
+  if (node === current) return;
+  if ((node.children && node.children.length) || node.category !== 'root') {
+    state.zoomStack.push(node);
+    renderFlamegraph();
+  }
+}
+
+function zoomToDepth(depth) {
+  state.zoomStack = state.zoomStack.slice(0, depth);
+  renderFlamegraph();
+}
+
+function showTooltip(e, idx) {
+  const item = window.__flameNodes && window.__flameNodes[idx];
+  if (!item) return;
+  const n = item.node;
+  const pct = ((n.value / item.rootTotal) * 100).toFixed(1);
+  document.getElementById('ttName').textContent = `${n.name} [${n.category}]`;
+  const retx = n.retransmits > 1 ? ` · Retransmitted ${n.retransmits}x (self ${fmtNum(n.self_tokens)} tok)` : '';
+  document.getElementById('ttStats').textContent =
+    `${fmtNum(n.value)} tokens (${pct}%) · Est. ${fmtUsd(n.cost_usd)}${retx}`;
+  document.getElementById('ttPrev').textContent = n.preview || '(no preview)';
+  const tt = document.getElementById('tooltip');
+  tt.style.display = 'block';
+  const left = Math.min(window.innerWidth - 410, e.clientX + 14);
+  const top = Math.min(window.innerHeight - 190, e.clientY + 14);
+  tt.style.left = Math.max(10, left) + 'px';
+  tt.style.top = Math.max(10, top) + 'px';
+}
+function hideTooltip() { document.getElementById('tooltip').style.display = 'none'; }
+
+function renderTimeline() {
+  const tl = state.sessionDetail.timeline || [];
+  const svg = document.getElementById('timelineSvg');
+  if (!tl.length) { svg.innerHTML = ''; return; }
+  const W = Math.max(360, svg.parentElement.clientWidth - 28);
+  const H = 205;
+  const padL = 48, padR = 12, padT = 14, padB = 28;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const maxIn = Math.max(100, ...tl.map(t => t.input_tokens));
+  const barW = Math.min(48, Math.max(14, (plotW / tl.length) * 0.62));
+  const step = plotW / tl.length;
+  const cats = ['system', 'tool_schema', 'tool_result', 'assistant', 'user', 'other'];
+
+  let out = '';
+  for (let i = 0; i <= 3; i++) {
+    const y = padT + (plotH * i) / 3;
+    const val = Math.round(maxIn * (1 - i / 3));
+    out += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1e2636" stroke-dasharray="3,3"/>`;
+    out += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end" fill="#8b98b0" font-family="ui-monospace,monospace" font-size="10">${val >= 1000 ? (val/1000).toFixed(1)+'k' : val}</text>`;
+  }
+
+  tl.forEach((t, i) => {
+    const cx = padL + step * i + (step - barW) / 2;
+    let yCursor = padT + plotH;
+    const byCat = t.by_category || {};
+    const catSum = Math.max(1, Object.values(byCat).reduce((a, b) => a + b, 0));
+    const totalH = (t.input_tokens / maxIn) * plotH;
+
+    cats.forEach(c => {
+      const v = byCat[c] || 0;
+      if (!v) return;
+      const sh = (v / catSum) * totalH;
+      yCursor -= sh;
+      out += `<rect x="${cx.toFixed(1)}" y="${yCursor.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, sh).toFixed(1)}" fill="${CAT_COLORS[c]}" style="cursor:pointer" onclick="selectTurn('${esc(t.request_id)}', true)"><title>Turn #${t.turn_index} · ${c}: ${fmtNum(v)} tok (total ${fmtNum(t.input_tokens)})</title></rect>`;
+    });
+
+    const isSel = t.request_id === state.selectedRequestId;
+    if (isSel) {
+      out += `<rect x="${(cx - 2).toFixed(1)}" y="${(padT + plotH - totalH - 2).toFixed(1)}" width="${(barW + 4).toFixed(1)}" height="${(totalH + 4).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="1.5" rx="3"/>`;
+    }
+    out += `<text x="${(cx + barW / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="${isSel ? '#fff' : '#8b98b0'}" font-family="ui-monospace,monospace" font-size="10.5">T${t.turn_index}</text>`;
+  });
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = out;
+}
+
+function renderCulprits() {
+  const rows = state.sessionDetail.top_culprits || [];
+  const tb = document.getElementById('culpritsTbody');
+  tb.innerHTML = rows.map(c => `<tr>
+    <td>
+      <span class="swatch" style="background:${c.is_error ? '#ef4444' : (CAT_COLORS[c.category] || '#64748b')};margin-right:6px;"></span>
+      <strong style="font-family:var(--mono);">${esc(c.name)}</strong>
+    </td>
+    <td class="num">${fmtNum(c.self_tokens)}</td>
+    <td class="num">${c.retransmits}x</td>
+    <td class="num" style="font-weight:700;color:#fdba74;">${fmtNum(c.cumulative_tokens)}</td>
+    <td class="num"><span class="bar-track"><span class="bar-fill" style="width:${Math.min(100, c.share_pct)}%"></span></span>${c.share_pct}%</td>
+    <td class="num">${fmtUsd(c.cumulative_cost_usd)}</td>
+  </tr>`).join('');
+}
+
+function renderDiagnostics() {
+  const diags = state.sessionDetail.diagnostics || [];
+  const box = document.getElementById('diagContainer');
+  if (!diags.length) {
+    box.innerHTML = `<div class="empty-state" style="padding:30px;">
+      <div style="font-size:28px;">✅</div>
+      <h2>No Context Anomalies Detected</h2>
+      <p>Prompt cache is stable, tool schemas are lean, thinking effort is balanced, and no loops or oversized tool outputs were found.</p>
+    </div>`;
+    return;
+  }
+  box.innerHTML = diags.map(d => `<div class="diag-card ${d.severity}">
+    <div class="diag-head">
+      <div>
+        <span class="badge ${d.severity === 'critical' ? 'badge-crit' : 'badge-warn'}">${esc(d.severity)} · ${esc(d.rule_id)}</span>
+        <span class="diag-title" style="margin-left:8px;">${esc(d.title)}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        ${d.wasted_tokens ? `<span style="font-family:var(--mono);font-size:11.5px;color:#fca5a5;">~${fmtNum(d.wasted_tokens)} wasted tok (${fmtUsd(d.estimated_savings_usd)})</span>` : ''}
+        ${(!STATIC_BUNDLE && d.request_id) ? `<button class="small" onclick="jumpToReplay('${esc(d.request_id)}', '${esc(d.rule_id)}')">Replay Fix →</button>` : ''}
+      </div>
+    </div>
+    <div class="diag-body">${esc(d.summary)}</div>
+    <div class="diag-rec"><strong>Recommendation:</strong> ${esc(d.recommendation)}</div>
+  </div>`).join('');
+}
+
+function jumpToReplay(reqId, ruleId) {
+  state.selectedRequestId = reqId;
+  switchTab('replay');
+  document.getElementById('replayTurnSelect').value = reqId;
+  document.getElementById('replayTruncCheck').checked = (ruleId === 'CONTEXT_BLOAT');
+  document.getElementById('replayPruneTools').checked = (ruleId === 'SCHEMA_OVERHEAD');
+  runReplay();
+}
+
+function renderReplayOptions() {
+  const sel = document.getElementById('replayTurnSelect');
+  const turns = state.sessionDetail.turns || [];
+  sel.innerHTML = turns.map(t =>
+    `<option value="${esc(t.id)}" ${t.id === state.selectedRequestId ? 'selected' : ''}>Turn #${t.turn_index} · ${esc(t.model)} (${fmtNum(t.input_tokens)} in · ${fmtUsd(t.cost_usd)})</option>`
+  ).join('');
+  if (STATIC_BUNDLE) {
+    document.getElementById('btnRunReplay').disabled = true;
+    document.getElementById('btnRunReplay').textContent = 'Replay requires live ctxflame server';
+  }
+}
+
+async function runReplay() {
+  if (STATIC_BUNDLE) return;
+  const reqId = document.getElementById('replayTurnSelect').value;
+  if (!reqId) return;
+  const area = document.getElementById('replayResultArea');
+  area.innerHTML = '<div style="padding:20px;color:var(--muted);">Running replay &amp; computing diff...</div>';
+
+  const body = {
+    request_id: reqId,
+    model_override: document.getElementById('replayModel').value.trim() || null,
+    system_prompt_override: document.getElementById('replaySystem').value || null,
+    truncate_tool_results_chars: document.getElementById('replayTruncCheck').checked
+      ? Number(document.getElementById('replayTruncChars').value || 1200)
+      : null,
+    prune_unused_tools: document.getElementById('replayPruneTools').checked,
+    mode: document.getElementById('replayMode').value,
+    api_key: document.getElementById('replayApiKey').value.trim() || null,
+  };
+
+  try {
+    const r = await api('/api/replay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const d = r.delta;
+    const tokColor = d.input_tokens <= 0 ? 'good' : 'crit';
+    const costColor = d.cost_usd <= 0 ? 'good' : 'crit';
+    const diffHtml = formatDiffHtml(r.request_diff || '(no request context changes)');
+    const respDiffHtml = r.response_diff ? formatDiffHtml(r.response_diff) : '';
+
+    area.innerHTML = `
+      <div style="margin-bottom:10px;font-size:12px;color:#93c5fd;">
+        <strong>Applied changes (${esc(r.mode)}):</strong> ${r.changes.map(esc).join(' · ')}
+      </div>
+      <div class="delta-cards">
+        <div class="delta-box">
+          <div class="kpi-label">Turn Input Tokens</div>
+          <div class="kpi-value ${tokColor}">${fmtNum(r.before.input_tokens)} → ${fmtNum(r.after.input_tokens)}</div>
+          <div class="kpi-sub">${d.token_reduction_pct >= 0 ? '↓' : '↑'} ${Math.abs(d.token_reduction_pct)}% (${d.input_tokens >= 0 ? '+' : ''}${fmtNum(d.input_tokens)})</div>
+        </div>
+        <div class="delta-box">
+          <div class="kpi-label">Single-Turn Cost</div>
+          <div class="kpi-value ${costColor}">${fmtUsd(r.before.cost_usd)} → ${fmtUsd(r.after.cost_usd)}</div>
+          <div class="kpi-sub">${d.cost_reduction_pct >= 0 ? '↓' : '↑'} ${Math.abs(d.cost_reduction_pct)}%</div>
+        </div>
+        <div class="delta-box">
+          <div class="kpi-label">Projected Session Savings (${d.remaining_turns} turns)</div>
+          <div class="kpi-value good">${fmtNum(d.projected_session_tokens_saved)} tok</div>
+          <div class="kpi-sub">Est. ${fmtUsd(d.projected_session_cost_saved_usd)} saved across remaining turns</div>
+        </div>
+      </div>
+      ${r.after.error ? `<div class="diag-card critical"><strong>Live Replay Error:</strong> ${esc(r.after.error)}</div>` : ''}
+      <div style="font-size:11px;color:var(--muted);margin:8px 0 4px;font-weight:600;text-transform:uppercase;">Request Context Unified Diff</div>
+      <div class="diff-pre">${diffHtml}</div>
+      ${respDiffHtml ? `<div style="font-size:11px;color:var(--muted);margin:12px 0 4px;font-weight:600;text-transform:uppercase;">Response Output Unified Diff</div><div class="diff-pre">${respDiffHtml}</div>` : ''}
+    `;
+  } catch (err) {
+    area.innerHTML = `<div class="diag-card critical">${esc(err.message)}</div>`;
+  }
+}
+
+function renderMcpTab() {
+  const m = state.mcpSummary;
+  const sumEl = document.getElementById('mcpSummaryArea');
+  const tb = document.getElementById('mcpCallsTbody');
+  if (!m || !m.total_calls) {
+    sumEl.innerHTML = `<div class="empty-state" style="padding:24px;">
+      <p>No MCP stdio calls intercepted yet. Wrap any MCP server to trace tool latency &amp; payload size:</p>
+      <div class="code-box">ctxflame wrap --name my-mcp -- python my_mcp_server.py</div>
+    </div>`;
+    tb.innerHTML = '';
+    return;
+  }
+
+  sumEl.innerHTML = `
+    <div class="delta-cards">
+      <div class="delta-box"><div class="kpi-label">Total MCP Calls</div><div class="kpi-value">${fmtNum(m.total_calls)}</div></div>
+      <div class="delta-box"><div class="kpi-label">MCP Tool Errors</div><div class="kpi-value ${m.total_errors ? 'crit' : 'good'}">${fmtNum(m.total_errors)}</div></div>
+      <div class="delta-box"><div class="kpi-label">Total Returned Payload</div><div class="kpi-value warn">${fmtNum(m.total_result_tokens)} tok</div></div>
+    </div>
+    <table>
+      <thead><tr><th>Server</th><th>Tool / Method</th><th class="num">Calls</th><th class="num">Avg Latency</th><th class="num">p95 Latency</th><th class="num">Error Rate</th><th class="num">Total Tokens</th></tr></thead>
+      <tbody>${(m.by_tool || []).map(t => `<tr>
+        <td><span class="badge badge-openai">${esc(t.server_name)}</span></td>
+        <td style="font-family:var(--mono);font-weight:600;">${esc(t.tool_name)}</td>
+        <td class="num">${t.call_count}</td>
+        <td class="num">${t.avg_duration_ms} ms</td>
+        <td class="num">${t.p95_duration_ms} ms</td>
+        <td class="num" style="color:${t.error_rate_pct > 0 ? '#fca5a5' : '#86efac'}">${t.error_rate_pct}%</td>
+        <td class="num" style="color:#fdba74;font-weight:700;">${fmtNum(t.total_result_tokens)}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+  `;
+
+  tb.innerHTML = (m.recent_calls || []).map(c => `<tr>
+    <td><span class="badge badge-openai">${esc(c.server_name)}</span></td>
+    <td style="font-family:var(--mono);">${esc(c.tool_name)}</td>
+    <td style="font-family:var(--mono);font-size:11px;color:var(--muted);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.arguments_preview)}</td>
+    <td class="num">${c.duration_ms} ms</td>
+    <td class="num" style="color:${c.result_tokens > 3000 ? '#fca5a5' : 'var(--text)'};font-weight:${c.result_tokens > 3000 ? '700' : '400'};">${fmtNum(c.result_tokens)}</td>
+    <td>${c.is_error ? '<span class="badge badge-crit">ERROR</span>' : '<span class="badge badge-ok">OK</span>'}</td>
+  </tr>`).join('');
+}
+
+function populateCompareSelects() {
+  const selA = document.getElementById('cmpSelectA');
+  const selB = document.getElementById('cmpSelectB');
+  const opts = state.sessions.map(s => `<option value="${esc(s.id)}">${esc(s.id)} (${esc(s.model)} · ${fmtUsd(s.total_cost_usd)})</option>`).join('');
+  const prevA = selA.value, prevB = selB.value;
+  selA.innerHTML = opts;
+  selB.innerHTML = opts;
+  if (state.sessions.length >= 2) {
+    selA.value = state.sessions.some(s => s.id === prevA) ? prevA : state.sessions[state.sessions.length - 1].id;
+    selB.value = state.sessions.some(s => s.id === prevB) ? prevB : state.sessions[0].id;
+    // Prefer comparing demo_openai_bloat vs demo_healthy_agent when present
+    if (!prevA && state.sessions.some(s => s.id === 'demo_openai_bloat') && state.sessions.some(s => s.id === 'demo_healthy_agent')) {
+      selA.value = 'demo_openai_bloat';
+      selB.value = 'demo_healthy_agent';
+    }
+  }
+}
+
+async function runCompare() {
+  const a = document.getElementById('cmpSelectA').value;
+  const b = document.getElementById('cmpSelectB').value;
+  const box = document.getElementById('compareBody');
+  if (!a || !b) {
+    box.innerHTML = '<div style="padding:20px;color:var(--muted);">Need at least 2 sessions to compare.</div>';
+    return;
+  }
+  const r = await api(`/api/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
+  if (!r) return;
+  const d = r.delta;
+  const fmtDeltaPct = v => `${v > 0 ? '+' : ''}${v}%`;
+  const tokCls = d.total_tokens <= 0 ? 'good' : 'crit';
+  const costCls = d.cost_usd <= 0 ? 'good' : 'crit';
+  const cacheCls = d.cache_hit_pct_delta >= 0 ? 'good' : 'warn';
+  const alertCls = d.alerts_delta <= 0 ? 'good' : 'crit';
+
+  box.innerHTML = `
+    <div class="delta-cards">
+      <div class="delta-box">
+        <div class="kpi-label">Total Tokens (A → B)</div>
+        <div class="kpi-value ${tokCls}">${fmtDeltaPct(d.total_tokens_pct)}</div>
+        <div class="kpi-sub">${fmtNum(r.session_a.total_input_tokens + r.session_a.total_output_tokens)} → ${fmtNum(r.session_b.total_input_tokens + r.session_b.total_output_tokens)}</div>
+      </div>
+      <div class="delta-box">
+        <div class="kpi-label">Total Cost (A → B)</div>
+        <div class="kpi-value ${costCls}">${fmtDeltaPct(d.cost_pct)}</div>
+        <div class="kpi-sub">${fmtUsd(r.session_a.total_cost_usd)} → ${fmtUsd(r.session_b.total_cost_usd)}</div>
+      </div>
+      <div class="delta-box">
+        <div class="kpi-label">Cache Hit Rate</div>
+        <div class="kpi-value ${cacheCls}">${d.cache_hit_pct_delta >= 0 ? '+' : ''}${d.cache_hit_pct_delta}%</div>
+        <div class="kpi-sub">${r.session_a.cache_hit_pct}% → ${r.session_b.cache_hit_pct}%</div>
+      </div>
+      <div class="delta-box">
+        <div class="kpi-label">Anomaly Alerts</div>
+        <div class="kpi-value ${alertCls}">${r.session_a.alert_count} → ${r.session_b.alert_count}</div>
+        <div class="kpi-sub">${r.a_alerts.join(', ') || 'none'} → ${r.b_alerts.join(', ') || 'none'}</div>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>Context Category</th><th class="num">Session A (${esc(r.session_a.id)})</th><th class="num">Session B (${esc(r.session_b.id)})</th><th class="num">Delta</th></tr></thead>
+      <tbody>${(r.category_diff || []).map(c => `<tr>
+        <td><span class="swatch" style="background:${CAT_COLORS[c.category]||'#64748b'};margin-right:6px;"></span>${esc(c.category)}</td>
+        <td class="num">${fmtNum(c.a_tokens)}</td>
+        <td class="num">${fmtNum(c.b_tokens)}</td>
+        <td class="num" style="color:${c.delta_tokens <= 0 ? '#86efac' : '#fca5a5'};font-weight:700;">${c.delta_tokens >= 0 ? '+' : ''}${fmtNum(c.delta_tokens)} (${fmtDeltaPct(c.delta_pct)})</td>
+      </tr>`).join('')}</tbody>
+    </table>
+  `;
+}
+
+function formatDiffHtml(diffText) {
+  return diffText.split('\n').map(line => {
+    if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+      return `<span class="diff-hdr">${esc(line)}</span>`;
+    }
+    if (line.startsWith('+')) return `<span class="diff-add">${esc(line)}</span>`;
+    if (line.startsWith('-')) return `<span class="diff-del">${esc(line)}</span>`;
+    return esc(line) + '\n';
+  }).join('');
+}
+
+function renderRawInspector() {
+  const t = state.requestDetail;
+  const body = document.getElementById('rawBody');
+  if (!t) { body.innerHTML = '<div style="color:var(--muted);">No turn selected.</div>'; return; }
+  document.getElementById('rawTitle').textContent = `Turn #${t.turn_index} · ${t.provider.toUpperCase()} ${t.model} (HTTP ${t.status_code})`;
+  const thinkInfo = t.reasoning_tokens ? ` · Thinking ${fmtNum(t.reasoning_tokens)}` : '';
+  document.getElementById('rawSub').textContent = `Request ID: ${t.id} · TTFT ${t.ttft_ms}ms · Total ${t.latency_ms}ms · Input ${fmtNum(t.input_tokens)} (${fmtNum(t.cached_input_tokens)} cached) · Output ${fmtNum(t.output_tokens)}${thinkInfo}`;
+
+  const segRows = (t.segments || []).map(s => `<tr>
+    <td><span class="swatch" style="background:${s.is_error ? '#ef4444' : (CAT_COLORS[s.category]||'#64748b')};margin-right:6px;"></span>${esc(s.category)}</td>
+    <td style="font-family:var(--mono);">${esc(s.label)}</td>
+    <td class="num">${fmtNum(s.calibrated_tokens || s.estimated_tokens)}</td>
+    <td class="num">${fmtNum(s.char_count)}</td>
+    <td style="color:var(--muted);max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.content_preview)}</td>
+  </tr>`).join('');
+
+  const tcHtml = (t.tool_calls || []).length
+    ? t.tool_calls.map(tc => `<div class="code-box" style="margin:6px 0;max-width:none;"><strong>${esc(tc.name)}</strong>(${esc(tc.arguments)})</div>`).join('')
+    : '<span style="color:var(--muted);">No tool calls emitted in this turn.</span>';
+
+  body.innerHTML = `
+    <h4 style="margin:4px 0 8px;">Assistant Output &amp; Tool Calls</h4>
+    <div class="code-box" style="margin:0 0 10px;max-width:none;color:#e6edf3;">${esc(t.assistant_text || '(empty text)')}</div>
+    ${tcHtml}
+    <h4 style="margin:14px 0 8px;">Calibrated Context Segments (${(t.segments||[]).length})</h4>
+    <table>
+      <thead><tr><th>Category</th><th>Label</th><th class="num">Tokens</th><th class="num">Chars</th><th>Preview</th></tr></thead>
+      <tbody>${segRows}</tbody>
+    </table>
+    <details style="margin-top:14px;">
+      <summary style="cursor:pointer;color:#93c5fd;font-weight:600;">Raw Request JSON</summary>
+      <pre class="diff-pre" style="margin-top:8px;">${esc(JSON.stringify(t.raw_request, null, 2))}</pre>
+    </details>
+  `;
+}
+
+function switchTab(tab) {
+  state.activeTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  ['flame', 'diag', 'replay', 'mcp', 'compare', 'raw'].forEach(t => {
+    document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+  });
+  if (tab === 'flame') { renderFlamegraph(); renderTimeline(); }
+  if (tab === 'compare') { runCompare(); }
+}
+
+async function loadDemoTraces() {
+  const res = await api('/api/demo/load', { method: 'POST' });
+  await refreshAll(res.session_ids && res.session_ids[0]);
+}
+
+async function exportMarkdown() {
+  if (!state.activeSessionId) return alert('Select a session first.');
+  const md = await api(`/api/sessions/${encodeURIComponent(state.activeSessionId)}/report`);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ctxflame-${state.activeSessionId}.md`;
+  a.click();
+}
+
+async function exportHtml() {
+  const html = await api('/api/sessions/all/export.html');
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ctxflame-showcase.html';
+  a.click();
+}
+
+async function clearAll() {
+  if (!confirm('Clear all locally captured traces from SQLite?')) return;
+  await api('/api/sessions', { method: 'DELETE' });
+  await refreshAll();
+}
+
+document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+document.getElementById('modeCumulative').addEventListener('click', () => { state.flameMode = 'cumulative'; state.zoomStack = []; renderWorkspace(); });
+document.getElementById('modeTurn').addEventListener('click', () => { state.flameMode = 'turn'; state.zoomStack = []; renderWorkspace(); });
+document.getElementById('btnResetZoom').addEventListener('click', () => { state.zoomStack = []; renderFlamegraph(); });
+document.getElementById('btnLoadDemo').addEventListener('click', loadDemoTraces);
+document.getElementById('btnExportHtml').addEventListener('click', exportHtml);
+document.getElementById('btnExportMd').addEventListener('click', exportMarkdown);
+document.getElementById('btnClear').addEventListener('click', clearAll);
+document.getElementById('btnRunReplay').addEventListener('click', runReplay);
+document.getElementById('btnRunCompare').addEventListener('click', runCompare);
+document.getElementById('replayMode').addEventListener('change', e => {
+  document.getElementById('liveKeyField').classList.toggle('hidden', e.target.value !== 'live');
+});
+document.getElementById('proxyChip').addEventListener('click', () => {
+  if (STATIC_BUNDLE) return;
+  const txt = document.getElementById('proxyChip').textContent;
+  navigator.clipboard?.writeText(`export ${txt}`).catch(() => {});
+  const el = document.getElementById('proxyChip');
+  const orig = el.textContent;
+  el.textContent = '✓ Copied to clipboard!';
+  setTimeout(() => { el.textContent = orig; }, 1200);
+});
+
+function connectSSE() {
+  if (STATIC_BUNDLE) return;
+  const es = new EventSource('/api/events');
+  es.addEventListener('turn_captured', () => refreshAll(state.activeSessionId));
+  es.addEventListener('mcp_captured', () => refreshAll(state.activeSessionId));
+  es.addEventListener('demo_loaded', () => refreshAll());
+  es.addEventListener('cleared', () => refreshAll());
+  es.onerror = () => {
+    document.getElementById('sseStatus').innerHTML = '<span class="live-dot" style="background:#f59e0b;box-shadow:none;"></span>Reconnecting…';
+  };
+  es.onopen = () => {
+    document.getElementById('sseStatus').innerHTML = '<span class="live-dot"></span>Live Proxy';
+  };
+}
+
+window.addEventListener('resize', () => { if (state.sessionDetail && state.activeTab === 'flame') { renderFlamegraph(); renderTimeline(); } });
+refreshAll();
+connectSSE();
+</script>
+</body>
+</html>
