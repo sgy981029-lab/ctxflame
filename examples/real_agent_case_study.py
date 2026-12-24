@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import gzip
 import json
 import os
 import sys
@@ -203,9 +204,18 @@ def _call_chat_completions(
     )
     try:
         with _NO_PROXY_OPENER.open(req, timeout=120) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            raw = resp.read()
+            if "gzip" in (resp.headers.get("Content-Encoding") or "").lower():
+                raw = gzip.decompress(raw)
+            return json.loads(raw.decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")[:500]
+        raw_err = exc.read()
+        if "gzip" in (exc.headers.get("Content-Encoding") or "").lower():
+            try:
+                raw_err = gzip.decompress(raw_err)
+            except Exception:
+                pass
+        detail = raw_err.decode("utf-8", errors="replace")[:500]
         raise RuntimeError(f"HTTP {exc.code} from {proxy_url}: {detail}") from exc
 
 

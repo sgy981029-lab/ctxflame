@@ -764,6 +764,7 @@ class CtxFlameServer:
 
         host_header = f"{up_host}:{up_port}" if (parsed_up.port is not None) else up_host
         out_lines = [f"{method} {full_path} HTTP/1.1", f"Host: {host_header}"]
+        client_ae = hdict.get("accept-encoding", "").lower()
         for k, v in headers:
             kl = k.lower()
             if kl in HOP_BY_HOP_HEADERS or kl in (
@@ -774,7 +775,9 @@ class CtxFlameServer:
             ):
                 continue
             out_lines.append(f"{k}: {v}")
-        out_lines.append("Accept-Encoding: gzip, identity")
+        # Only advertise gzip upstream if the downstream client explicitly accepts gzip;
+        # always strip brotli/zstd so stdlib decompression works reliably.
+        out_lines.append("Accept-Encoding: gzip, identity" if "gzip" in client_ae else "Accept-Encoding: identity")
         out_lines.append(f"Content-Length: {len(body)}")
         out_lines.append("Connection: keep-alive")
         out_lines.append("")
