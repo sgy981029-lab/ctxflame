@@ -23,7 +23,10 @@ def _extract_openai_usage(u: dict[str, Any], usage: TokenUsage) -> None:
     comp_details = u.get("completion_tokens_details") or u.get("output_tokens_details") or {}
     usage.input_tokens = int(u.get("prompt_tokens") or u.get("input_tokens") or usage.input_tokens or 0)
     usage.output_tokens = int(u.get("completion_tokens") or u.get("output_tokens") or usage.output_tokens or 0)
-    usage.cached_input_tokens = int(prompt_details.get("cached_tokens") or usage.cached_input_tokens or 0)
+    cached_val = prompt_details.get("cached_tokens")
+    if cached_val is None:
+        cached_val = u.get("prompt_cache_hit_tokens")
+    usage.cached_input_tokens = int(cached_val or usage.cached_input_tokens or 0)
     usage.reasoning_tokens = int(comp_details.get("reasoning_tokens") or usage.reasoning_tokens or 0)
 
 

@@ -766,9 +766,15 @@ class CtxFlameServer:
         out_lines = [f"{method} {full_path} HTTP/1.1", f"Host: {host_header}"]
         for k, v in headers:
             kl = k.lower()
-            if kl in HOP_BY_HOP_HEADERS or kl in ("host", "content-length", "x-ctxflame-session"):
+            if kl in HOP_BY_HOP_HEADERS or kl in (
+                "host",
+                "content-length",
+                "x-ctxflame-session",
+                "accept-encoding",
+            ):
                 continue
             out_lines.append(f"{k}: {v}")
+        out_lines.append("Accept-Encoding: gzip, identity")
         out_lines.append(f"Content-Length: {len(body)}")
         out_lines.append("Connection: keep-alive")
         out_lines.append("")

@@ -28,8 +28,9 @@ import asyncio
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -180,6 +181,9 @@ def _build_tools(*, bloated: bool) -> list[dict[str, Any]]:
     return core + extras
 
 
+_NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def _call_chat_completions(
     proxy_url: str,
     api_key: str,
@@ -197,8 +201,12 @@ def _call_chat_completions(
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with _NO_PROXY_OPENER.open(req, timeout=120) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:500]
+        raise RuntimeError(f"HTTP {exc.code} from {proxy_url}: {detail}") from exc
 
 
 def _execute_tool(name: str, args_raw: str, *, optimized: bool) -> str:
@@ -244,7 +252,7 @@ def run_agent_loop(
     for step in range(1, max_steps + 1):
         if not optimized:
             # Common anti-pattern: injecting a live timestamp into system prompt every turn
-            now_iso = datetime.now(UTC).isoformat(timespec="seconds")
+            now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
             messages[0] = {"role": "system", "content": f"{base_sys}\nStep {step} UTC: {now_iso}"}
 
         payload = {
@@ -257,9 +265,12 @@ def run_agent_loop(
         resp = _call_chat_completions(proxy_url, api_key, session_id, payload)
         choice = (resp.get("choices") or [{}])[0]
         msg = choice.get("message") or {}
-        messages.append(msg)
-
+        clean_msg: dict[str, Any] = {"role": "assistant", "content": msg.get("content") or ""}
         tool_calls = msg.get("tool_calls") or []
+        if tool_calls:
+            clean_msg["tool_calls"] = tool_calls
+        messages.append(clean_msg)
+
         if not tool_calls:
             final_answer = str(msg.get("content") or "")
             break
